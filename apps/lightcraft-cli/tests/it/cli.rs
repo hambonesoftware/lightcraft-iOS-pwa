@@ -396,12 +396,27 @@ fn snapshot_subcommand_renders_the_ui_headlessly() {
     let replies: Vec<Value> = String::from_utf8_lossy(&o.stdout).lines().map(|l| serde_json::from_str(l).unwrap()).collect();
     assert_eq!(replies.len(), 6);
     assert!(replies.iter().all(|r| r["ok"] == true), "{replies:?}");
-    for (p, dimmed) in [(&a, false), (&b, true)] {
+    for p in [&a, &b] {
         let d = lightcraft_codecs::decode(&std::fs::read(p).unwrap(), Default::default()).unwrap();
         assert_eq!((d.width, d.height), (640, 400));
-        // the export dialog dims everything around it
-        assert_eq!(mean(p) < mean(&a) - 2.0, dimmed, "{}", p.display());
     }
+    // At mobile sizes the dialog covers nearly the whole viewport and is brighter
+    // than the mostly empty grid. Measure its unobscured backdrop, not the dialog.
+    let backdrop_mean = |path: &std::path::Path| {
+        let d = lightcraft_codecs::decode(&std::fs::read(path).unwrap(), Default::default()).unwrap();
+        let img = d.to_srgb8();
+        let mut sum = 0u64;
+        let mut count = 0u64;
+        for (i, p) in img.data.iter().enumerate() {
+            let (x, y) = (i % img.width, i / img.width);
+            if x < 4 || y < 4 || x + 4 >= img.width || y + 4 >= img.height {
+                sum += u64::from(p[0]) + u64::from(p[1]) + u64::from(p[2]);
+                count += 3;
+            }
+        }
+        sum as f64 / count as f64
+    };
+    assert!(backdrop_mean(&b) < backdrop_mean(&a) - 2.0, "export must dim the background outside its bounds");
     // no script: one settled screenshot, at 2× scale
     let o = Command::new(binary()).args(["snapshot", "-o", a.to_str().unwrap(), "--size", "320x240", "--scale", "2"]).output().unwrap();
     assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));

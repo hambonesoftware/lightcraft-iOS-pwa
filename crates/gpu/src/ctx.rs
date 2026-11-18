@@ -1043,6 +1043,8 @@ mod tests {
     /// A render that runs out of device memory falls back to the CPU and leaves the GPU in use: the upload
     /// whose buffer couldn't be allocated used to try again through `create_buffer_init`, which panicked
     /// mapping the second failed buffer, and the panic stopped GPU use for the session (issue #1764).
+    /// Some DX12 drivers actually lose the device on exhaustion: that device must stay retired,
+    /// and subsequent work must remain renderable on the CPU.
     #[test]
     fn running_out_of_device_memory_falls_back_without_stopping_the_gpu() {
         if run_child("out_of_memory_child").is_none() {
@@ -1099,8 +1101,19 @@ mod tests {
             ran_out = true;
             break;
         }
-        assert_eq!(crate::unavailable_reason(), None, "the GPU stays in use");
+        let retired = crate::unavailable_reason();
         drop(held);
+        if let Some(reason) = retired {
+            assert!(reason.contains("device lost") && reason.to_ascii_lowercase().contains("out of memory"), "unexpected GPU retirement: {reason}");
+            assert!(!crate::available(), "a genuinely lost device must not be reused");
+            let src = std::sync::Arc::new(lightcraft_raster::Rgb32f::filled(8, 8, [0.18; 3]));
+            let req = lightcraft_pipeline::RenderRequest::fit(8, 8);
+            let info = lightcraft_pipeline::SourceInfo::default();
+            assert!(matches!(crate::try_render(&src, &info, &s, &req, None), Err(crate::Fallback::NotTried)));
+            assert_eq!(lightcraft_pipeline::render(&src, &info, &s, &req).image.width, 8);
+            println!("CHILD: survived");
+            return;
+        }
         if !ran_out {
             println!("CHILD: no GPU (the renders found room anyway)");
             return;
