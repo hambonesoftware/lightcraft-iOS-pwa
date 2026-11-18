@@ -8,6 +8,7 @@
 
 pub mod controls;
 pub mod presets;
+pub mod reconstruction;
 pub mod segmask;
 pub mod settings;
 
@@ -168,6 +169,7 @@ impl DevelopSettings {
             }
             Section::Color => self.wb.mode = WbMode::AsShot,
             Section::Detail => self.enhance.denoise_on = None,
+            Section::Effects => self.reconstruction = None,
             // the creative profile is not a control: the chosen look goes back to the default one,
             // and so does the camera's own local tone mapping
             Section::Profile => {

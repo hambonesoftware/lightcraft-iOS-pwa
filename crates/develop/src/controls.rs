@@ -153,7 +153,7 @@ macro_rules! controls {
         pub fn get(s: &DevelopSettings, id: &str) -> Option<f64> {
             match id {
                 $( $id => Some(s.$($field).+ as f64), )*
-                _ => indexed_get(s, id),
+                _ => crate::reconstruction::control_get(s, id).or_else(|| indexed_get(s, id)),
             }
         }
 
@@ -163,7 +163,7 @@ macro_rules! controls {
             let v = spec.clamp(v);
             match id {
                 $( $id => { s.$($field).+ = v as _; true } )*
-                _ => indexed_set(s, id, v),
+                _ => crate::reconstruction::control_set(s, id, v) || indexed_set(s, id, v),
             }
         }
     };
@@ -468,6 +468,9 @@ fn indexed_set(s: &mut DevelopSettings, id: &str, v: f64) -> bool {
 /// The spec of a control id, including indexed ids (`pointColor.0.hueShift` → the
 /// `pointColor.hueShift` template).
 pub fn find(id: &str) -> Option<&'static ControlSpec> {
+    if let Some(c) = crate::reconstruction::CONTROLS.iter().find(|c| c.id == id) {
+        return Some(c);
+    }
     if let Some(c) = CONTROLS.iter().find(|c| c.id == id) {
         return Some(c);
     }
@@ -478,6 +481,9 @@ pub fn find(id: &str) -> Option<&'static ControlSpec> {
 /// Every indexed control that exists in `s` (id, template spec), e.g. `pointColor.0.hueShift`.
 pub fn indexed_instances(s: &DevelopSettings) -> Vec<(String, &'static ControlSpec)> {
     let mut out = Vec::new();
+    if s.reconstruction.is_some() {
+        out.extend(crate::reconstruction::CONTROLS.iter().map(|c| (c.id.to_string(), c)));
+    }
     for spec in INDEXED {
         let Some((fam, field)) = spec.id.split_once('.') else { continue };
         let n = match fam {

@@ -1,0 +1,22 @@
+[package]
+name = "lightcraft-reconstruction-service"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+
+# Independently deployable; never linked into the browser or editor binary.
+[workspace]
+
+[dependencies]
+axum = "0.8"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "signal", "sync", "time"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-no-provider", "json", "multipart", "stream"] }
+rustls = { version = "0.23", default-features = false, features = ["std", "tls12"] }
+rustls-rustcrypto = "=0.0.2-alpha"
+webpki-roots = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+base64 = "0.22"
+image = { version = "0.25", default-features = false, features = ["png"] }
+tower-http = { version = "0.6", features = ["cors", "limit"] }
+

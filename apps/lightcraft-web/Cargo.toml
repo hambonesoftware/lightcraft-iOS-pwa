@@ -17,6 +17,7 @@ lightcraft-engine = { workspace = true }
 lightcraft-ui-egui = { workspace = true }
 lightcraft-codecs = { workspace = true }
 lightcraft-raster = { workspace = true }
+lightcraft-color = { workspace = true }
 lightcraft-preview = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }

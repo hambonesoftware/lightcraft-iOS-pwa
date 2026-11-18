@@ -28,6 +28,21 @@ fn snapshot_version(m: &MemStore) -> u64 {
     v["version"].as_u64().unwrap()
 }
 
+/// Reconstruction assets must not be silently dropped by a pre-reconstruction build.
+/// Existing v9 libraries still load, retain their photos and replay edits before upgrading.
+#[test]
+fn v9_library_upgrades_for_reconstruction_without_changing_existing_photos() {
+    let (base, log, full) = legacy_parts();
+    let m = MemStore::new();
+    m.set(SNAPSHOT, format!("{{\"format\":\"lightcraft-catalog\",\"version\":9,\"seq\":2,\"catalog\":{}}}\n", base.to_snapshot()).into_bytes());
+    m.set(LOG, log.into_bytes());
+    let (_, c, report) = Journal::open(Box::new(m.clone())).unwrap();
+    assert_eq!(c.to_snapshot(), full.to_snapshot());
+    assert!(c.photos().all(|photo| photo.develop.reconstruction.is_none()));
+    assert_eq!((report.replayed, report.upgraded_from), (1, Some(9)));
+    assert_eq!(snapshot_version(&m), u64::from(VERSION));
+}
+
 #[test]
 fn v1_library_loads_and_is_upgraded() {
     let (base, log, full) = legacy_parts();
@@ -238,8 +253,8 @@ fn op_variants_are_versioned() {
             Op::SetHistoryCursor { .. } => 8,
         }
     }
-    /// v9: `Photo.preview_checked` and `Op::SetContent.preview_checked`.
-    const NEWEST_FIELDS: u32 = 9;
+    /// v10: `DevelopSettings.reconstruction` and its lossless overlay/mask assets.
+    const NEWEST_FIELDS: u32 = 10;
     let newest = since(&Op::SetHistoryCursor { id: PhotoId(1), cursor: None });
     assert_eq!(newest.max(NEWEST_FIELDS), VERSION, "the newest op's or fields' version must be the current format version");
 }

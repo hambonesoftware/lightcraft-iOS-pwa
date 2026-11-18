@@ -24,7 +24,7 @@ const CHINESE_FONT_FILE: &str = "lightcraft_zh_hans.otf";
 const CHINESE_FONT_LICENSE_FILE: &str = "OFL-noto-sans-cjk-sc.txt";
 
 /// Files copied from `apps/lightcraft-web/` into the bundle as they are.
-const STATIC_FILES: [&str; 12] = [
+const STATIC_FILES: [&str; 17] = [
     "index.html",
     "worker.js",
     "manifest.webmanifest",
@@ -37,6 +37,11 @@ const STATIC_FILES: [&str; 12] = [
     "saved-photos-ui.mjs",
     "mobile-performance.mjs",
     "mobile-gestures.mjs",
+    "reconstruction-core.mjs",
+    "reconstruction-canvas.mjs",
+    "reconstruction-ui.mjs",
+    "reconstruction-worker.mjs",
+    "reconstruction-source-worker.mjs",
 ];
 
 /// Bundle files that get precompressed copies.

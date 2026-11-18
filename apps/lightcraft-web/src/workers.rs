@@ -53,6 +53,35 @@ thread_local! {
     static CORE: RefCell<WorkerCore> = RefCell::new(WorkerCore::default());
 }
 
+/// A transient reconstruction worker decodes the uncropped source without blocking the UI.
+#[wasm_bindgen]
+pub async fn reconstruction_source(origin: String, store: String) -> Result<String, JsValue> {
+    let make = async {
+        let source: lightcraft_engine::catalog::Source = serde_json::from_str(&origin).map_err(|e| e.to_string())?;
+        let image = match source {
+            lightcraft_engine::catalog::Source::File { path } => {
+                if store == "memory" {
+                    return Err("Reconstruction of imported photos requires persistent browser storage".to_string());
+                }
+                let hash = crate::store::hash_of_path(&path).ok_or("Original is not in this browser library")?;
+                let backend = Backend::open(store == "idb").await?;
+                let bytes = backend.read(&crate::store::storage_key(hash)).await?.ok_or("Original not found in browser storage")?;
+                lightcraft_engine::files::load_bytes(&bytes, 768)?.0
+            }
+            source @ lightcraft_engine::catalog::Source::Demo { .. } => {
+                (*lightcraft_engine::media::MediaCache::default().origin_ref(&source, 768).load()?).clone()
+            }
+        };
+        let matrix = lightcraft_color::REC2020.to_space(&lightcraft_color::SRGB);
+        let bytes: Vec<u8> =
+            image.data.iter().flat_map(|p| matrix.apply(p.map(f64::from)).map(|v| lightcraft_color::transfer::encode_srgb8(v as f32))).collect();
+        let raster = lightcraft_engine::develop::reconstruction::Raster::pack(image.width, image.height, 3, &bytes)?;
+        serde_json::to_string(&raster).map_err(|e| e.to_string())
+    }
+    .await;
+    make.map_err(|e| JsValue::from_str(&e))
+}
+
 /// Entry point of a render worker (called by `worker.js` after instantiating the module).
 /// `store` is the backend kind the page uses ("opfs", "idb" or "memory").
 #[wasm_bindgen]

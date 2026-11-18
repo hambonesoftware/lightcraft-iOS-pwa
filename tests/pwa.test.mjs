@@ -46,7 +46,10 @@ test("installation precaches the editor but never user photo data", async () => 
   let operation;
   events.get("install")({ waitUntil: (promise) => { operation = promise; } });
   await operation;
-  assert.equal(added.length, 16);
+  assert.equal(added.length, 21);
+  for (const module of ["reconstruction-core.mjs", "reconstruction-canvas.mjs", "reconstruction-ui.mjs", "reconstruction-worker.mjs", "reconstruction-source-worker.mjs"]) {
+    assert.ok(added.some(name => name.endsWith("/" + module)));
+  }
   assert.ok(added.some((name) => name.endsWith("/mobile-lab.html")));
   assert.ok(added.some((name) => name.endsWith("/mobile-lab.css")));
   assert.ok(added.some((name) => name.endsWith("/mobile-lab.mjs")));

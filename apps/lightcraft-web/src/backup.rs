@@ -347,4 +347,55 @@ mod tests {
         let mut w = ZipWriter { offset: MAX_BYTES - 10, ..Default::default() };
         assert!(w.entry("x", &[0; 64]).is_err());
     }
+
+    #[test]
+    fn reconstruction_assets_round_trip_through_real_library_zip() {
+        use lightcraft_engine::{
+            Session,
+            catalog::{Journal, MemStore, Store},
+            develop::reconstruction::Raster,
+            library::LibraryStores,
+        };
+        use serde_json::json;
+        let files = MemStore::new();
+        let mut session = Session::new();
+        session
+            .open_library_in(
+                LibraryStores {
+                    dir: "backup-reconstruction".into(),
+                    catalog: Box::new(files.clone()),
+                    files: Box::new(MemStore::new()),
+                    on_disk: false,
+                },
+                true,
+            )
+            .unwrap();
+        let id = session.active().unwrap();
+        let rgb = Raster::pack(1, 1, 3, &[100, 120, 140]).unwrap();
+        let mask = Raster::pack(1, 1, 1, &[255]).unwrap();
+        let protected = Raster::pack(1, 1, 1, &[0]).unwrap();
+        let effect = json!({"id":"effect", "enabled":true, "selected":"fixture", "opacity":0.5, "feather":0.0, "view":"ghost", "mode":"structural", "site":{},
+            "candidates":[{"id":"fixture", "overlay":rgb, "allowed":mask, "protected":protected, "alpha":mask, "provider":"synthetic test fixture", "model":"fixture", "request_id":"", "created":"", "prompt":"", "provenance":[]}]});
+        let typed: lightcraft_engine::develop::reconstruction::Reconstruction = serde_json::from_value(effect).unwrap();
+        let effect = serde_json::to_value(typed).unwrap();
+        session.execute("reconstruction.set", &json!({"photo":id.0,"effect":effect})).unwrap();
+        session.close_library().unwrap();
+        let snapshot = files.clone().read("catalog.snap").unwrap().unwrap();
+        let zip = build(&[("library/catalog.snap", &snapshot)]);
+        let tail = &zip[zip.len() - tail_len(zip.len() as u64) as usize..];
+        let (off, size) = find_central(tail).unwrap();
+        let entries = parse_central(&zip[off as usize..(off + size) as usize]).unwrap();
+        let restored = MemStore::new();
+        for entry in entries {
+            let key = restore_key(&entry.name, "library-restored-test").unwrap();
+            let start = data_offset(&entry, &zip[entry.header as usize..entry.header as usize + 30]).unwrap() as usize;
+            let bytes = &zip[start..start + entry.size as usize];
+            verify(&entry, bytes).unwrap();
+            restored.clone().write_atomic(key.strip_prefix("library-restored-test/").unwrap(), bytes).unwrap();
+        }
+        let (_, catalog, _) = Journal::open(Box::new(restored)).unwrap();
+        let saved = catalog.photo(id).unwrap().develop.reconstruction.as_ref().unwrap();
+        assert_eq!(serde_json::to_value(saved).unwrap(), effect);
+        assert_eq!(saved.candidates[0].overlay.unpack(3).unwrap(), [100, 120, 140]);
+    }
 }

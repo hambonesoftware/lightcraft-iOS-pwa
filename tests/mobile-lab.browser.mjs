@@ -428,3 +428,6 @@ try {
   await context.close();
   await browser.close();
 }
+
+// Keep the architectural effect in the existing browser validation entry point.
+await import("./reconstruction.browser.mjs");

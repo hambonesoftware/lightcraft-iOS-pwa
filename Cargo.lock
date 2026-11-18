@@ -4013,6 +4013,7 @@ dependencies = [
  "egui",
  "js-sys",
  "lightcraft-codecs",
+ "lightcraft-color",
  "lightcraft-engine",
  "lightcraft-preview",
  "lightcraft-raster",

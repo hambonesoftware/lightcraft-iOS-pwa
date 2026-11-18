@@ -38,6 +38,7 @@ pub mod masks;
 pub mod optics;
 pub mod output;
 pub mod profiles;
+pub mod reconstruction;
 pub mod redeye;
 pub mod spots;
 pub mod straighten;
@@ -266,6 +267,7 @@ pub fn frame_for(src: &Rgb32f, info: &SourceInfo, s: &DevelopSettings, apply_cro
 /// full-size render of the same view both stay warm).
 pub struct StageCache {
     entries: Mutex<Vec<CacheEntry>>,
+    reconstructed: Mutex<Option<ReconstructedSource>>,
     capacity: usize,
     /// Another renderer's per-view state (the GPU renderer keeps its device-resident stages here).
     ext: Mutex<Option<Arc<dyn Any + Send + Sync>>>,
@@ -273,7 +275,7 @@ pub struct StageCache {
 
 impl Default for StageCache {
     fn default() -> Self {
-        StageCache { entries: Mutex::new(Vec::new()), capacity: 2, ext: Mutex::new(None) }
+        StageCache { entries: Mutex::new(Vec::new()), reconstructed: Mutex::new(None), capacity: 2, ext: Mutex::new(None) }
     }
 }
 
@@ -281,6 +283,7 @@ impl StageCache {
     /// Drop everything (e.g. when memory is needed).
     pub fn clear(&self) {
         self.lock().clear();
+        *self.reconstructed.lock().unwrap_or_else(|e| e.into_inner()) = None;
         *self.ext.lock().unwrap_or_else(|e| e.into_inner()) = None;
     }
 
@@ -328,6 +331,9 @@ impl StageCache {
                 add(Arc::as_ptr(p) as usize, size(p));
             }
         }
+        if let Some(e) = self.reconstructed.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+            add(Arc::as_ptr(&e.combined) as usize, size(&e.combined));
+        }
         total
     }
 
@@ -356,6 +362,12 @@ impl StageCache {
             v.remove(0);
         }
     }
+}
+
+struct ReconstructedSource {
+    source: Arc<Rgb32f>,
+    effect: Arc<lightcraft_develop::reconstruction::Reconstruction>,
+    combined: Arc<Rgb32f>,
 }
 
 #[derive(Clone)]
@@ -545,6 +557,28 @@ pub fn render(src: &Rgb32f, info: &SourceInfo, s: &DevelopSettings, req: &Render
 /// [`render`], reusing (and refreshing) the intermediate results in `cache`. The output is
 /// identical to [`render`]'s.
 pub fn render_cached(src: &Arc<Rgb32f>, info: &SourceInfo, s: &DevelopSettings, req: &RenderRequest, cache: &StageCache) -> Rendered {
+    if s.section_enabled("effects")
+        && let Some(effect) = s.reconstruction.as_ref().filter(|e| e.active().is_some())
+    {
+        let mut stored = cache.reconstructed.lock().unwrap_or_else(|e| e.into_inner());
+        let combined = match stored.as_ref().filter(|e| Arc::ptr_eq(&e.source, src) && (Arc::ptr_eq(&e.effect, effect) || e.effect == *effect)) {
+            Some(e) => Some(e.combined.clone()),
+            None => reconstruction::composite(src, effect).map(|image| {
+                // Entries retain their source Arc. Release the previous combined source when
+                // the candidate/masks change so the bounded source cache owns exactly one.
+                cache.lock().clear();
+                let combined = Arc::new(image);
+                *stored = Some(ReconstructedSource { source: src.clone(), effect: effect.clone(), combined: combined.clone() });
+                combined
+            }),
+        };
+        drop(stored);
+        if let Some(combined) = combined {
+            let mut settings = s.clone();
+            settings.reconstruction = None;
+            return render_impl(Src::Shared(&combined), info, &settings, req, Some(cache));
+        }
+    }
     render_impl(Src::Shared(src), info, s, req, Some(cache))
 }
 
@@ -571,11 +605,15 @@ fn render_impl(src: Src<'_>, info: &SourceInfo, s: &DevelopSettings, req: &Rende
         Src::Borrowed(r) => r,
         Src::Shared(a) => a,
     };
+    let original_src = src_img;
+    let reconstructed = s.reconstruction.as_ref().filter(|_| s.section_enabled("effects")).and_then(|e| reconstruction::composite(src_img, e));
+    let src_img = reconstructed.as_ref().unwrap_or(src_img);
     let plan = plan(src_img, info, s, req);
     let Plan { ref frame, w, h, px_per_long, detail_scale, geo, lin_key, .. } = plan;
     let s = &*plan.settings;
 
-    let shared = match (&src, cache) {
+    // Reconstructed sources must never reuse stages keyed only by the original Arc.
+    let shared = match (&src, cache.filter(|_| reconstructed.is_none())) {
         (Src::Shared(a), Some(c)) => Some((*a, c)),
         _ => None,
     };
@@ -640,7 +678,7 @@ fn render_impl(src: Src<'_>, info: &SourceInfo, s: &DevelopSettings, req: &Rende
     if req.overlay == Overlay::HdrRange && edit.hdr.enabled {
         // the HDR rendition of the same request says how far above SDR white each pixel goes
         let hreq = RenderRequest { depth: OutputDepth::F32Hdr, overlay: Overlay::None, proof: None, ..*req };
-        if let Some(hdr) = render(src_img, info, edit, &hreq).deep {
+        if let Some(hdr) = render(original_src, info, edit, &hreq).deep {
             visualize::hdr_range(&mut image, &hdr, req.space.luma());
         }
         lap("visualize hdr", &mut t);

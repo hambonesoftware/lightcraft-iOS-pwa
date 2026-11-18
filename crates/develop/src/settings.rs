@@ -125,6 +125,8 @@ pub struct DevelopSettings {
     pub bw_mix: BwMix,
     pub grading: ColorGrading,
     pub effects: Effects,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reconstruction: Option<std::sync::Arc<crate::reconstruction::Reconstruction>>,
     pub vignette: Vignette,
     pub grain: Grain,
     pub detail: Detail,
@@ -161,6 +163,7 @@ impl Default for DevelopSettings {
             bw_mix: BwMix::default(),
             grading: ColorGrading::default(),
             effects: Effects::default(),
+            reconstruction: None,
             vignette: Vignette::default(),
             grain: Grain::default(),
             detail: Detail::default(),

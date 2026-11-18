@@ -12,10 +12,30 @@
 | Layer | Original LightCraft | What this mobile fork changes |
 |---|---|---|
 | Photo engine and image quality | Original Rust develop/render pipeline | **Reused, not rewritten** |
-| Editing and photos | Existing non-destructive tools, catalog, command APIs, and OPFS/IndexedDB browser library | Same underlying editing/storage system; no new cloud image backend |
+| Editing and photos | Existing non-destructive tools, catalog, command APIs, and OPFS/IndexedDB browser library | Same device-local editing/storage system; Reconstruct has an optional, separately configured inference service |
 | User experience | Original desktop/web editor | Mobile-first responsive layout, touch controls, correction categories, compact panels and preset navigation |
 | Browser install | Upstream WebAssembly editor | iOS/iPadOS Home Screen PWA packaging, GitHub Pages deployment and offline app-shell caching |
 | Experimental alternative interface | Upstream Rust/egui image loupe and command bridge | [Mobile Studio](apps/lightcraft-web/mobile-lab.html) adds an HTML/CSS/JS touch frontend that **calls the original Rust/WASM engine**, not duplicate filters |
+
+### Architectural reconstruction — feature branch
+
+**Effects → Reconstruct** adds an image-first workspace for missing architectural
+features: identify a site or leave it unknown, paint the missing region, protect
+surviving masonry, and generate alternatives through an optional service.
+Realistic, ghost, illustrative-outline and original views use local visibility
+controls. Accepted overlays and masks are editable catalog effects, rendered by
+the Rust pipeline before geometry and color processing. The original is retained;
+deterministic compositing excludes every protected or unselected source pixel.
+Existing library backups include accepted reconstruction assets.
+
+External generation requires explicit consent and a separately deployed service;
+GitHub Pages contains no provider API keys. Normal editing works without it.
+AI output is an interpretation, not verified historical evidence. This branch
+still requires live archaeological-photo validation. Physical iOS, Pencil and
+Photos-handoff testing remain unverified.
+See the [architecture plan](docs/architectural-reconstruction-plan.md),
+[provider setup](docs/reconstruction-provider-setup.md), and
+[validation record](docs/reconstruction-validation.md).
 
 ### Save to Apple Photos from the LightCraft PWA
 

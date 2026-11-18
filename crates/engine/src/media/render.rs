@@ -370,8 +370,10 @@ fn develop_image(
     stages: Option<&StageCache>,
     gpu: bool,
 ) -> (Rendered, Option<String>) {
-    // LUT profiles have no GPU stage: they render on the CPU
+    // Visible reconstruction and LUT profiles have no GPU stage. A hidden effect
+    // must keep the original renderer path, including at zero visibility.
     let fallback = if gpu
+        && (!s.section_enabled("effects") || s.reconstruction.as_ref().is_none_or(|e| e.active().is_none()))
         && !lightcraft_pipeline::lut::is_lut_profile(&s.profile.id)
         && !s.masks.iter().any(|m| m.visible && m.refine > 0.0)
         && req.proof.is_none()

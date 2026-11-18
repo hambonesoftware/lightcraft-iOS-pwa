@@ -3,14 +3,15 @@
  *
  * HTML handles touch targets, accessibility, sheets, and responsive layout.
  * The existing Rust/WASM command bridge supplies the catalog and all edits.
- * The existing egui loupe is the sole source of displayed photo pixels.
- * No photo data is sent to a server or saved in an alternate browser store.
+ * The existing egui loupe displays developed pixels; Reconstruct has a source-mask workspace.
+ * Photos stay in the existing store. Optional reconstruction transmits previews only with consent.
  */
 
 import { createBackupHandoff } from "./backup-files.mjs";
 import { mountSavedPhotosUI } from "./saved-photos-ui.mjs";
 import { createLatestValueScheduler } from "./mobile-performance.mjs";
 import { mountPhotoGestures } from "./mobile-gestures.mjs";
+import { openReconstruction } from "./reconstruction-ui.mjs";
 
 export const CATEGORY_SECTIONS = Object.freeze({
   looks: [],
@@ -306,6 +307,20 @@ export function mountMobileStudio({ command, importBrowserFiles, restoreBrowserB
       controlsContainer.append(empty);
       updateHeader();
       return;
+    }
+
+    if (activeCategory === "effects") {
+      const reconstruct = document.createElement("button");
+      reconstruct.type = "button";
+      reconstruct.className = "reconstruct-launch";
+      reconstruct.textContent = "Reconstruct · missing architecture";
+      reconstruct.addEventListener("click", async () => {
+        reconstruct.disabled = true;
+        notify("Preparing reconstruction workspace…");
+        try { await openReconstruction({ call, photo: activeId, notify, onSaved: refreshState }); }
+        finally { reconstruct.disabled = false; }
+      });
+      controlsContainer.append(reconstruct);
     }
 
     for (const spec of all) {
